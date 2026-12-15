@@ -1,15 +1,48 @@
 document.getElementById('ver').textContent = 'v' + chrome.runtime.getManifest().version;
 const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true };
-const ids = Object.keys(DEFAULTS);
+const toggles = ['enabled', 'friction', 'sound'];
+// Timers are shown as MM:SS. Storage keeps siteMin (minutes) and scrollSecs
+// (seconds) so older versions' settings still load.
+const timers = { siteTime: { key: 'siteMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60 }, scrollTime: { key: 'scrollSecs', toSecs: (v) => v, fromSecs: (s) => s } };
+let current = {};
+
+const fmt = (secs) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.round(secs % 60)).padStart(2, '0')}`;
+function parse(text) {
+  const t = String(text).trim();
+  let m = t.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (m) { const s = Number(m[2]); return s < 60 ? Number(m[1]) * 60 + s : null; }
+  m = t.match(/^(\d{1,2})$/); // a bare number means minutes
+  if (m) return Number(m[1]) * 60;
+  return null;
+}
+const valid = (secs) => secs !== null && (secs === 0 || (secs >= 5 && secs <= 99 * 60 + 59));
 
 chrome.storage.local.get(['settings', 'events', 'quietUntil'], (r) => {
   showQuiet(r.quietUntil || 0);
-  const s = { ...DEFAULTS, ...(r.settings || {}) };
-  delete s.testMode; delete s.thresholdMin; // v0.1 settings
-  ids.forEach((k) => {
+  current = { ...DEFAULTS, ...(r.settings || {}) };
+  const old = r.settings || {};
+  if (old.scrollSecs === undefined && Number(old.thresholdMin) > 0) current.scrollSecs = Number(old.thresholdMin) * 60; // keep a v0.1 setting
+  delete current.testMode; delete current.thresholdMin; // v0.1 settings
+  toggles.forEach((k) => {
     const el = document.getElementById(k);
-    if (el.type === 'checkbox') el.checked = !!s[k]; else el.value = s[k];
-    el.addEventListener('change', save);
+    el.checked = !!current[k];
+    el.addEventListener('change', () => { current[k] = el.checked; save(); });
+  });
+  Object.entries(timers).forEach(([id, t]) => {
+    const el = document.getElementById(id);
+    el.value = fmt(t.toSecs(Number(current[t.key]) || 0));
+    const commit = (final) => {
+      const secs = parse(el.value);
+      const ok = valid(secs);
+      el.classList.toggle('bad', !ok);
+      if (!ok) return;
+      current[t.key] = t.fromSecs(secs);
+      if (final) el.value = fmt(secs);
+      save();
+    };
+    el.addEventListener('input', () => commit(false));
+    el.addEventListener('change', () => commit(true));
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.blur(); });
   });
   showStats(r.events || []);
   save(); // writes current settings, dropping v0.1 ones
@@ -17,10 +50,7 @@ chrome.storage.local.get(['settings', 'events', 'quietUntil'], (r) => {
 
 function save() {
   const s = {};
-  ids.forEach((k) => {
-    const el = document.getElementById(k);
-    s[k] = el.type === 'checkbox' ? el.checked : Number(el.value);
-  });
+  Object.keys(DEFAULTS).forEach((k) => { s[k] = current[k]; });
   chrome.storage.local.set({ settings: s });
 }
 

@@ -6,6 +6,7 @@
   // script running in open tabs but cuts it off from the extension ("orphaned").
   // An orphan can't save, log or close tabs, so it shuts itself down, and the
   // background script injects a fresh copy.
+  let dead = false;
   const alive = () => { try { return !!(chrome.runtime && chrome.runtime.id); } catch (_) { return false; } };
   if (typeof window.__doomOfScroll === 'function' && window.__doomOfScroll()) return;
   window.__doomOfScroll = alive;
@@ -15,7 +16,15 @@
 
   const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true, checkbackGapSec: 600 };
   let settings = { ...DEFAULTS };
-  const store = chrome.storage.local;
+  // Every storage and messaging call goes through these guards, so a copy that
+  // lost its connection to the extension shuts down quietly instead of throwing.
+  const guard = (fn) => { if (!alive()) { shutdown(); return; } try { fn(); } catch (_) { shutdown(); } };
+  const store = {
+    get: (k, cb) => guard(() => chrome.storage.local.get(k, cb)),
+    set: (o) => guard(() => chrome.storage.local.set(o)),
+    remove: (k) => guard(() => chrome.storage.local.remove(k)),
+  };
+  const sendMsg = (m) => guard(() => chrome.runtime.sendMessage(m));
   store.get(['settings', 'quietUntil', 'siteTime'], (r) => {
     settings = { ...DEFAULTS, ...((r && r.settings) || {}) };
     if (r && r.quietUntil) snoozeUntil = Math.max(snoozeUntil, r.quietUntil);
@@ -99,7 +108,7 @@
   const thresholdSecs = () => {
     if (settings.testMode) return 20;
     if (Number(settings.scrollSecs) === 0) return Infinity; // scrolling trigger off
-    if (settings.scrollSecs) return Math.max(10, Number(settings.scrollSecs));
+    if (settings.scrollSecs) return Math.max(5, Number(settings.scrollSecs));
     return Math.max(1, Number(settings.thresholdMin) || 10) * 60; // settings from v0.1
   };
   const siteLimitSecs = () => (Number(settings.siteMin) > 0 ? Number(settings.siteMin) * 60 : Infinity);
@@ -170,12 +179,10 @@
     else if (siteSecs >= ts) startFlow(undefined, 'time');
   }, 1000);
 
-  let dead = false;
   function shutdown() {
     if (dead) return;
     dead = true;
-    clearInterval(clock);
-    clearTimeout(breathTimer);
+    try { clearInterval(clock); clearTimeout(breathTimer); } catch (_) { /* called before setup finished */ }
     inFlow = true; frictionFactor = 1; // stops the wheel handler from adding friction
     if (grayEl) { grayEl.remove(); grayEl = null; }
     if (hostEl) { hostEl.remove(); hostEl = null; root = null; }
@@ -398,7 +405,7 @@
       logEvent(session);
       store.set({ pendingCheckback: { ts: Date.now(), feeling: session.feeling, choice: session.choice, sessionTs: session.ts } });
       endFlow(30);
-      chrome.runtime.sendMessage({ type: 'closeTab' });
+      sendMsg({ type: 'closeTab' });
       return;
     }
     if (a === 'keep') {
@@ -417,7 +424,7 @@
   function showCheckinToast() {
     inFlow = true;
     toast(`<b>You said a few minutes. Still on purpose?</b><div class="row"><button data-a2="wrap">Wrap up</button><button data-a2="more">5 more</button></div>`);
-    root.querySelector('[data-a2="wrap"]').addEventListener('click', () => { logEvent({ kind: 'checkin', answer: 'wrap' }); inFlow = false; unmount(); store.set({ pendingCheckback: { ts: Date.now(), choice: 'wrapped-up' } }); chrome.runtime.sendMessage({ type: 'closeTab' }); });
+    root.querySelector('[data-a2="wrap"]').addEventListener('click', () => { logEvent({ kind: 'checkin', answer: 'wrap' }); inFlow = false; unmount(); store.set({ pendingCheckback: { ts: Date.now(), choice: 'wrapped-up' } }); sendMsg({ type: 'closeTab' }); });
     root.querySelector('[data-a2="more"]').addEventListener('click', () => { logEvent({ kind: 'checkin', answer: 'more' }); inFlow = false; unmount(); checkinAt = Date.now() + 5 * 60 * 1000; snoozeUntil = checkinAt; });
   }
   function maybeCheckback() {
