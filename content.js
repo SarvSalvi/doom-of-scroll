@@ -2,8 +2,13 @@
 // Watches for steady, fast scrolling; builds gentle friction; then runs the
 // break -> (feeling check) -> moment -> choice flow, and checks back later.
 (() => {
-  if (window.__doomOfScroll) return;
-  window.__doomOfScroll = true;
+  // If the extension is reloaded or updated, Chrome leaves the old copy of this
+  // script running in open tabs but cuts it off from the extension ("orphaned").
+  // An orphan can't save, log or close tabs, so it shuts itself down, and the
+  // background script injects a fresh copy.
+  const alive = () => { try { return !!(chrome.runtime && chrome.runtime.id); } catch (_) { return false; } };
+  if (typeof window.__doomOfScroll === 'function' && window.__doomOfScroll()) return;
+  window.__doomOfScroll = alive;
 
   const host = location.hostname;
   const SITE = host.includes('instagram') ? 'instagram' : host.includes('reddit') ? 'reddit' : host.includes('linkedin') ? 'linkedin' : 'test';
@@ -132,7 +137,8 @@
   }, { capture: true, passive: false });
 
   // ---------- the clock ----------
-  setInterval(() => {
+  const clock = setInterval(() => {
+    if (!alive()) return shutdown();
     const now = Date.now();
     if (!settings.enabled || document.hidden || inFlow) return;
     if (checkinAt && now >= checkinAt) { checkinAt = 0; showCheckinToast(); return; }
@@ -163,6 +169,17 @@
     if (activeSecs >= t) startFlow(undefined, 'scroll');
     else if (siteSecs >= ts) startFlow(undefined, 'time');
   }, 1000);
+
+  let dead = false;
+  function shutdown() {
+    if (dead) return;
+    dead = true;
+    clearInterval(clock);
+    clearTimeout(breathTimer);
+    inFlow = true; frictionFactor = 1; // stops the wheel handler from adding friction
+    if (grayEl) { grayEl.remove(); grayEl = null; }
+    if (hostEl) { hostEl.remove(); hostEl = null; root = null; }
+  }
 
   // ---------- gray-out + friction pill ----------
   let pill = null;
@@ -370,6 +387,7 @@
   }
 
   function act(a, v) {
+    if (!alive()) return shutdown(); // extension was reloaded mid-break
     if (a === 'next') return afterBreak();
     if (a === 'feel') { session.feeling = v; return showMoment(v); }
     if (a === 'choice') return showChoice();

@@ -26,3 +26,14 @@ chrome.storage.onChanged.addListener((ch) => { if (ch.quietUntil) updateBadge();
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'quietEnd') updateBadge(); });
 chrome.runtime.onStartup.addListener(updateBadge);
 chrome.runtime.onInstalled.addListener(updateBadge);
+
+// After an install, update or reload, open feed tabs still run the old,
+// disconnected copy of the content script. Give them a fresh one so breaks,
+// "Step away" and "Go" work without refreshing the page.
+const FEEDS = ['https://www.linkedin.com/*', 'https://www.instagram.com/*', 'https://www.reddit.com/*', 'https://old.reddit.com/*'];
+chrome.runtime.onInstalled.addListener(async () => {
+  const tabs = await chrome.tabs.query({ url: FEEDS });
+  for (const t of tabs) {
+    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] }).catch(() => {});
+  }
+});

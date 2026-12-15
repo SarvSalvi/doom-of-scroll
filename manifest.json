@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Doom of Scroll",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Gently interrupts mindless scrolling on LinkedIn, Instagram and Reddit, then hands the choice back to you.",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
   "background": {
     "service_worker": "background.js"
@@ -27,5 +28,11 @@
   "action": {
     "default_title": "Doom of Scroll",
     "default_popup": "popup.html"
-  }
+  },
+  "host_permissions": [
+    "https://www.linkedin.com/*",
+    "https://www.instagram.com/*",
+    "https://www.reddit.com/*",
+    "https://old.reddit.com/*"
+  ]
 }
