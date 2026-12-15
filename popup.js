@@ -2,7 +2,8 @@ document.getElementById('ver').textContent = 'v' + chrome.runtime.getManifest().
 const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true };
 const ids = Object.keys(DEFAULTS);
 
-chrome.storage.local.get(['settings', 'events'], (r) => {
+chrome.storage.local.get(['settings', 'events', 'quietUntil'], (r) => {
+  showQuiet(r.quietUntil || 0);
   const s = { ...DEFAULTS, ...(r.settings || {}) };
   delete s.testMode; delete s.thresholdMin; // v0.1 settings
   ids.forEach((k) => {
@@ -49,3 +50,14 @@ document.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click',
     });
   });
 }));
+
+function showQuiet(q) {
+  const box = document.getElementById('quiet');
+  if (q > Date.now()) {
+    box.hidden = false;
+    document.getElementById('quietText').textContent = 'Quiet until ' + new Date(q).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  } else box.hidden = true;
+}
+document.getElementById('resume').addEventListener('click', () => {
+  chrome.storage.local.set({ quietUntil: 0 }, () => showQuiet(0));
+});

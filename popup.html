@@ -17,6 +17,8 @@
   p{margin:0;font-size:12px;color:#5B5E68;line-height:1.45}
   button{font:inherit;font-size:13px;padding:8px 10px;border-radius:10px;border:1.5px solid #C9CCD6;background:#fff;cursor:pointer}
   .row{display:flex;gap:6px;flex-wrap:wrap}
+  .quiet{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#EEF1FB;border-radius:10px;padding:8px 10px;font-size:13px}
+  .quiet[hidden]{display:none}
   hr{border:0;border-top:1px solid #E6E6E3;margin:0}
 </style>
 </head>
@@ -24,9 +26,10 @@
 <main>
   <h1>Doom of Scroll <span id="ver" style="font-size:12px;font-weight:400;color:#5B5E68"></span></h1>
   <label>On <input type="checkbox" id="enabled"></label>
-  <label>After steady scrolling for <select id="scrollSecs"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label>
-  <label>Or after time on the site <select id="siteMin"><option value="0">Off</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
-  <p>Time on the site counts reading and clicking too, not just scrolling.</p>
+  <div id="quiet" class="quiet" hidden><span id="quietText"></span><button id="resume">Resume now</button></div>
+  <label>Pause after time on the site <select id="siteMin"><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="0">Off</option></select></label>
+  <p>Starts counting the moment you switch to a LinkedIn, Instagram or Reddit tab, and counts reading and clicking too.</p>
+  <label>Or sooner, after steady scrolling for <select id="scrollSecs"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option><option value="0">Off</option></select></label>
   <label>Feed gets heavier and grayer first <input type="checkbox" id="friction"></label>
   <label>Soft sound on scene breaks <input type="checkbox" id="sound"></label>
   <hr>
@@ -42,7 +45,7 @@
   <div class="row">
     <button data-k="">Random</button><button data-k="scene">Scene</button><button data-k="instruction">Instruction</button><button data-k="question">Question</button><button data-k="feeling">Feeling</button><button data-k="humor">Humor</button>
   </div>
-  <p>Works on an open LinkedIn, Instagram or Reddit tab. Everything stays on this computer.</p>
+  <p>Works on an open LinkedIn, Instagram or Reddit tab. A test break doesn't start a quiet period. Everything stays on this computer.</p>
 </main>
 <script src="popup.js"></script>
 </body>

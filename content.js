@@ -19,10 +19,15 @@
   });
   chrome.storage.onChanged.addListener((ch) => {
     if (ch.settings) settings = { ...DEFAULTS, ...(ch.settings.newValue || {}) };
-    if (ch.quietUntil && ch.quietUntil.newValue) {
-      // A choice in any tab quiets this one too, including tabs already open.
-      snoozeUntil = Math.max(snoozeUntil, ch.quietUntil.newValue);
-      if (!inFlow) { activeSecs = 0; siteSecs = 0; setFriction(1, 0); }
+    if (ch.quietUntil) {
+      const q = ch.quietUntil.newValue || 0;
+      if (q <= Date.now()) {
+        snoozeUntil = 0; // "Resume now" in the popup
+      } else {
+        // A choice in any tab quiets this one too, including tabs already open.
+        snoozeUntil = Math.max(snoozeUntil, q);
+        if (!inFlow) { activeSecs = 0; siteSecs = 0; setFriction(1, 0); }
+      }
     }
     if (ch.siteTime && ch.siteTime.newValue && ch.siteTime.newValue[SITE]) {
       siteSecs = Math.max(siteSecs, ch.siteTime.newValue[SITE].secs); // another tab on this site
@@ -73,6 +78,7 @@
   let frictionFactor = 1;      // 1 = normal, lower = heavier
   let liftedUntil = 0;         // friction lifted by the user
   let session = null;          // the current interruption's log entry
+  let testFlow = false;        // started from the popup's "Try a break now"
 
   const excluded = () => {
     const p = location.pathname;
@@ -87,6 +93,7 @@
   };
   const thresholdSecs = () => {
     if (settings.testMode) return 20;
+    if (Number(settings.scrollSecs) === 0) return Infinity; // scrolling trigger off
     if (settings.scrollSecs) return Math.max(10, Number(settings.scrollSecs));
     return Math.max(1, Number(settings.thresholdMin) || 10) * 60; // settings from v0.1
   };
@@ -131,9 +138,10 @@
     if (checkinAt && now >= checkinAt) { checkinAt = 0; showCheckinToast(); return; }
     if (now < snoozeUntil || excluded()) { setFriction(1); return; }
 
-    // Time on the site counts whenever this tab is the one you're looking at,
-    // whether you're scrolling, reading or clicking.
-    if (document.hasFocus()) {
+    // Time on the site starts counting the moment you switch to this tab and
+    // keeps counting while it's the visible tab, whether you're scrolling,
+    // reading, clicking or just looking (even with focus in another window).
+    if (document.visibilityState === 'visible') {
       if (now - lastFocusTs > 5 * 60 * 1000) siteSecs = 0; // away 5+ minutes: a new visit
       lastFocusTs = now;
       siteSecs += 1; saveSiteTime();
@@ -347,13 +355,16 @@
       <div class="opt" style="cursor:default"><b>Keep scrolling, on purpose</b><span>Check in with me in:</span><div class="row"><button class="chip" data-a="keep" data-v="5">5 min</button><button class="chip" data-a="keep" data-v="10">10 min</button><button class="chip" data-a="keep" data-v="0">No check-in</button></div></div>`));
   }
 
+  // "Back to the feed" stays quiet for as long as your shortest trigger.
+  const quietMin = () => Math.max(1, Math.round(Math.min(thresholdSecs(), siteLimitSecs()) / 60)) || 1;
   function endFlow(snoozeMin = 30) {
+    if (testFlow) { snoozeMin = 0; testFlow = false; } // a test break never silences the extension
     clearTimeout(breathTimer);
     inFlow = false;
     activeSecs = 0;
     siteSecs = 0; saveSiteTime(true);
-    snoozeUntil = Date.now() + snoozeMin * 60 * 1000;
-    store.set({ quietUntil: snoozeUntil }); // shared across tabs and sites
+    snoozeUntil = snoozeMin > 0 ? Date.now() + snoozeMin * 60 * 1000 : 0;
+    if (snoozeMin > 0) store.set({ quietUntil: snoozeUntil }); // shared across tabs and sites
     setGray(0);
     unmount();
   }
@@ -362,7 +373,7 @@
     if (a === 'next') return afterBreak();
     if (a === 'feel') { session.feeling = v; return showMoment(v); }
     if (a === 'choice') return showChoice();
-    if (a === 'back') { session.choice = 'back-to-feed'; logEvent(session); return endFlow(30); }
+    if (a === 'back') { session.choice = 'back-to-feed'; logEvent(session); return endFlow(quietMin()); }
     if (a === 'close' || a === 'onething') {
       session.choice = a === 'close' ? 'step-away' : 'one-thing';
       if (a === 'onething') { const i = root.getElementById('one'); session.intent = i ? i.value.slice(0, 120) : ''; }
@@ -446,7 +457,11 @@
 
   // ---------- popup controls ----------
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.type === 'triggerNow') { snoozeUntil = 0; activeSecs = thresholdSecs(); startFlow(msg.kind, 'scroll'); }
+    if (msg && msg.type === 'triggerNow' && !inFlow) {
+      snoozeUntil = 0; testFlow = true;
+      startFlow(msg.kind, activeSecs >= siteSecs ? 'scroll' : 'time');
+      session.test = true;
+    }
   });
 
   // Exposed for automated tests only.
