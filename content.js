@@ -14,7 +14,7 @@
   const host = location.hostname;
   const SITE = host.includes('instagram') ? 'instagram' : host.includes('reddit') ? 'reddit' : host.includes('linkedin') ? 'linkedin' : 'test';
 
-  const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true, checkbackGapSec: 600 };
+  const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, quietMin: 5, friction: true, sound: true, checkbackGapSec: 600 };
   let settings = { ...DEFAULTS };
   // Every storage and messaging call goes through these guards, so a copy that
   // lost its connection to the extension shuts down quietly instead of throwing.
@@ -162,7 +162,10 @@
       siteSecs += 1; saveSiteTime();
     }
 
-    if (now - lastScrollTs < 4000 && !typing()) {
+    // Once the feed has started graying, keep counting until the break: pausing
+    // mid-fade shouldn't leave the page stuck gray with no break.
+    const fading = thresholdSecs() !== Infinity && activeSecs >= thresholdSecs() * 0.7;
+    if ((now - lastScrollTs < 4000 || fading) && !typing()) {
       activeSecs += 1;                           // steady scrolling counts
     } else if (now - lastActivityTs > 5 * 60 * 1000) {
       activeSecs = 0;                            // a real pause resets
@@ -380,6 +383,8 @@
   }
 
   // "Back to the feed" stays quiet for as long as your shortest trigger.
+  // Quiet time after "Step away", "Go" or "No check-in" (popup setting, minutes).
+  const afterBreakMin = () => (Number(settings.quietMin) >= 0 ? Number(settings.quietMin) : 5);
   const quietMin = () => Math.max(1, Math.round(Math.min(thresholdSecs(), siteLimitSecs()) / 60)) || 1;
   function endFlow(snoozeMin = 30) {
     if (testFlow) { snoozeMin = 0; testFlow = false; } // a test break never silences the extension
@@ -404,7 +409,7 @@
       if (a === 'onething') { const i = root.getElementById('one'); session.intent = i ? i.value.slice(0, 120) : ''; }
       logEvent(session);
       store.set({ pendingCheckback: { ts: Date.now(), feeling: session.feeling, choice: session.choice, sessionTs: session.ts } });
-      endFlow(30);
+      endFlow(afterBreakMin());
       sendMsg({ type: 'closeTab' });
       return;
     }
@@ -412,7 +417,7 @@
       const n = Number(v);
       session.choice = n ? `keep-${n}` : 'keep-no-checkin';
       logEvent(session);
-      endFlow(n || 30);
+      endFlow(n || afterBreakMin());
       if (n) checkinAt = Date.now() + n * 60 * 1000;
     }
   }

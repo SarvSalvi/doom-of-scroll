@@ -1,9 +1,9 @@
 document.getElementById('ver').textContent = 'v' + chrome.runtime.getManifest().version;
-const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true };
+const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, quietMin: 5, friction: true, sound: true };
 const toggles = ['enabled', 'friction', 'sound'];
 // Timers are shown as MM:SS. Storage keeps siteMin (minutes) and scrollSecs
 // (seconds) so older versions' settings still load.
-const timers = { siteTime: { key: 'siteMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60 }, scrollTime: { key: 'scrollSecs', toSecs: (v) => v, fromSecs: (s) => s } };
+const timers = { siteTime: { key: 'siteMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60 }, scrollTime: { key: 'scrollSecs', toSecs: (v) => v, fromSecs: (s) => s }, quietTime: { key: 'quietMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60, allowShort: true } };
 let current = {};
 
 const fmt = (secs) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.round(secs % 60)).padStart(2, '0')}`;
@@ -15,7 +15,7 @@ function parse(text) {
   if (m) return Number(m[1]) * 60;
   return null;
 }
-const valid = (secs) => secs !== null && (secs === 0 || (secs >= 5 && secs <= 99 * 60 + 59));
+const valid = (secs, allowShort) => secs !== null && (secs === 0 || allowShort || secs >= 5) && secs <= 99 * 60 + 59;
 
 chrome.storage.local.get(['settings', 'events', 'quietUntil'], (r) => {
   showQuiet(r.quietUntil || 0);
@@ -33,7 +33,7 @@ chrome.storage.local.get(['settings', 'events', 'quietUntil'], (r) => {
     el.value = fmt(t.toSecs(Number(current[t.key]) || 0));
     const commit = (final) => {
       const secs = parse(el.value);
-      const ok = valid(secs);
+      const ok = valid(secs, t.allowShort);
       el.classList.toggle('bad', !ok);
       if (!ok) return;
       current[t.key] = t.fromSecs(secs);
