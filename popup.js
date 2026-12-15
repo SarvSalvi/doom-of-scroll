@@ -1,9 +1,9 @@
 document.getElementById('ver').textContent = 'v' + chrome.runtime.getManifest().version;
-const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, quietMin: 5, friction: true, sound: true };
+const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true };
 const toggles = ['enabled', 'friction', 'sound'];
 // Timers are shown as MM:SS. Storage keeps siteMin (minutes) and scrollSecs
 // (seconds) so older versions' settings still load.
-const timers = { siteTime: { key: 'siteMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60 }, scrollTime: { key: 'scrollSecs', toSecs: (v) => v, fromSecs: (s) => s }, quietTime: { key: 'quietMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60, allowShort: true } };
+const timers = { siteTime: { key: 'siteMin', toSecs: (v) => v * 60, fromSecs: (s) => s / 60 }, scrollTime: { key: 'scrollSecs', toSecs: (v) => v, fromSecs: (s) => s } };
 let current = {};
 
 const fmt = (secs) => `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(Math.round(secs % 60)).padStart(2, '0')}`;
@@ -17,8 +17,7 @@ function parse(text) {
 }
 const valid = (secs, allowShort) => secs !== null && (secs === 0 || allowShort || secs >= 5) && secs <= 99 * 60 + 59;
 
-chrome.storage.local.get(['settings', 'events', 'quietUntil'], (r) => {
-  showQuiet(r.quietUntil || 0);
+chrome.storage.local.get(['settings', 'events'], (r) => {
   current = { ...DEFAULTS, ...(r.settings || {}) };
   const old = r.settings || {};
   if (old.scrollSecs === undefined && Number(old.thresholdMin) > 0) current.scrollSecs = Number(old.thresholdMin) * 60; // keep a v0.1 setting
@@ -80,14 +79,3 @@ document.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click',
     });
   });
 }));
-
-function showQuiet(q) {
-  const box = document.getElementById('quiet');
-  if (q > Date.now()) {
-    box.hidden = false;
-    document.getElementById('quietText').textContent = 'Quiet until ' + new Date(q).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  } else box.hidden = true;
-}
-document.getElementById('resume').addEventListener('click', () => {
-  chrome.storage.local.set({ quietUntil: 0 }, () => showQuiet(0));
-});

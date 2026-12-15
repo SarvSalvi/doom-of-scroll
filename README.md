@@ -19,9 +19,9 @@ This repo is the first working prototype. It runs in desktop Chrome on LinkedIn,
 
 1. **Detects** time on the site (counted from the moment you switch to the tab) or steady scrolling, both set as MM:SS from 00:05 up, whichever comes first. Either can be turned off. Messaging, settings, posting pages and typing are skipped.
 2. **Builds friction** from 70% of the limit: the page fades toward gray, each scroll moves less, and a notice offers "Take a break" or "Lift it for 10 min".
-3. **Breaks the trance** with one break picked at random: a calm scene with an optional soft chord, a small instruction, a question, a feeling check, or a joke.
+3. **Breaks the trance** with one break picked at random, each with its own soft tone: a calm scene, a small instruction, a question, a feeling check, or a joke.
 4. **Matches the moment to how you feel**: breathing if you're restless or anxious, a curious fact if you're bored, humor if you're tired.
-5. **Hands you the choice**: step away, do the one thing that matters, or keep scrolling on purpose with a check-in at 5 or 10 minutes. Then a quiet period with no interruptions: 5 minutes after stepping away (you can change it), or as long as your shortest trigger after "Back to the feed". The toolbar icon shows **zz** while it's quiet, and the popup has a **Resume now** button. Test breaks from the popup never start a quiet period.
+5. **Hands you the choice**: step away, do the one thing that matters, or keep scrolling on purpose for 5 or 10 minutes, with a check-in when the time is up. There's no quiet period: after any choice the timers start again, and the only break-free time is the 5 or 10 minutes you chose.
 6. **Checks back** on your next visit: better, the same or worse? The popup shows your own tally.
 
 All data stays in Chrome's local storage on your computer. Nothing is sent anywhere.

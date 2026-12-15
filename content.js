@@ -14,7 +14,7 @@
   const host = location.hostname;
   const SITE = host.includes('instagram') ? 'instagram' : host.includes('reddit') ? 'reddit' : host.includes('linkedin') ? 'linkedin' : 'test';
 
-  const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, quietMin: 5, friction: true, sound: true, checkbackGapSec: 600 };
+  const DEFAULTS = { enabled: true, scrollSecs: 30, siteMin: 10, friction: true, sound: true, checkbackGapSec: 600 };
   let settings = { ...DEFAULTS };
   // Every storage and messaging call goes through these guards, so a copy that
   // lost its connection to the extension shuts down quietly instead of throwing.
@@ -25,24 +25,13 @@
     remove: (k) => guard(() => chrome.storage.local.remove(k)),
   };
   const sendMsg = (m) => guard(() => chrome.runtime.sendMessage(m));
-  store.get(['settings', 'quietUntil', 'siteTime'], (r) => {
+  store.get(['settings', 'siteTime'], (r) => {
     settings = { ...DEFAULTS, ...((r && r.settings) || {}) };
-    if (r && r.quietUntil) snoozeUntil = Math.max(snoozeUntil, r.quietUntil);
     const st = r && r.siteTime && r.siteTime[SITE];
     if (st && Date.now() - st.last < 5 * 60 * 1000) siteSecs = Math.max(siteSecs, st.secs);
   });
   chrome.storage.onChanged.addListener((ch) => {
     if (ch.settings) settings = { ...DEFAULTS, ...(ch.settings.newValue || {}) };
-    if (ch.quietUntil) {
-      const q = ch.quietUntil.newValue || 0;
-      if (q <= Date.now()) {
-        snoozeUntil = 0; // "Resume now" in the popup
-      } else {
-        // A choice in any tab quiets this one too, including tabs already open.
-        snoozeUntil = Math.max(snoozeUntil, q);
-        if (!inFlow) { activeSecs = 0; siteSecs = 0; setFriction(1, 0); }
-      }
-    }
     if (ch.siteTime && ch.siteTime.newValue && ch.siteTime.newValue[SITE]) {
       siteSecs = Math.max(siteSecs, ch.siteTime.newValue[SITE].secs); // another tab on this site
     }
@@ -86,7 +75,7 @@
   let lastFocusTs = Date.now();
   let lastScrollTs = 0;
   let lastActivityTs = Date.now();
-  let snoozeUntil = 0;
+  let keepUntil = 0;           // "Keep scrolling, on purpose": you chose this much time
   let checkinAt = 0;
   let inFlow = false;
   let frictionFactor = 1;      // 1 = normal, lower = heavier
@@ -151,7 +140,7 @@
     const now = Date.now();
     if (!settings.enabled || document.hidden || inFlow) return;
     if (checkinAt && now >= checkinAt) { checkinAt = 0; showCheckinToast(); return; }
-    if (now < snoozeUntil || excluded()) { setFriction(1); return; }
+    if (now < keepUntil || excluded()) { setFriction(1); return; }
 
     // Time on the site starts counting the moment you switch to this tab and
     // keeps counting while it's the visible tab, whether you're scrolling,
@@ -309,6 +298,7 @@
     const askFeeling = kind === 'feeling' ? true : Math.random() < 0.5;
     session = { ts: Date.now(), site: SITE, reason, minutes: minutes(), siteMinutes: Math.round(siteSecs / 60), breakKind: kind, askFeeling, feeling: null, moment: null, choice: null };
     showBreak(kind);
+    playTone(kind);
   }
 
   function afterBreak() {
@@ -320,7 +310,6 @@
     if (kind === 'scene') {
       render(`<div class="wrap"><div class="scene" aria-hidden="true"><div class="sun"></div><div class="wave w1"></div><div class="wave w2"></div></div>
         <div class="scene-text"><h1>Just this, for a moment.</h1><button class="primary" data-a="next" disabled>Continue</button>${backLink}</div></div>`);
-      playSwell();
       setTimeout(() => { const b = root && root.querySelector('[data-a="next"]'); if (b) b.disabled = false; }, 6000);
     } else if (kind === 'instruction') {
       const [a, b] = pick(INSTRUCTIONS);
@@ -379,21 +368,19 @@
     render(card(`<span class="eyebrow">Your call</span><h1>What do you want to do now?</h1><p>Every option is fine. What matters is that you chose it.</p>
       <button class="opt" data-a="close"><b>Step away</b><span>Closes this tab. I'll check in next time.</span></button>
       <div class="opt" style="cursor:default"><b>Do the one thing that matters</b><label for="one" style="font-size:13px;color:#5B5E68">What is it?</label><input id="one" placeholder="e.g. reply to Priya, go for a walk"><button class="link" style="align-self:flex-start" data-a="onething">Go</button></div>
-      <div class="opt" style="cursor:default"><b>Keep scrolling, on purpose</b><span>Check in with me in:</span><div class="row"><button class="chip" data-a="keep" data-v="5">5 min</button><button class="chip" data-a="keep" data-v="10">10 min</button><button class="chip" data-a="keep" data-v="0">No check-in</button></div></div>`));
+      <div class="opt" style="cursor:default"><b>Keep scrolling, on purpose</b><span>Check in with me in:</span><div class="row"><button class="chip" data-a="keep" data-v="5">5 min</button><button class="chip" data-a="keep" data-v="10">10 min</button></div></div>`));
   }
 
-  // "Back to the feed" stays quiet for as long as your shortest trigger.
-  // Quiet time after "Step away", "Go" or "No check-in" (popup setting, minutes).
-  const afterBreakMin = () => (Number(settings.quietMin) >= 0 ? Number(settings.quietMin) : 5);
-  const quietMin = () => Math.max(1, Math.round(Math.min(thresholdSecs(), siteLimitSecs()) / 60)) || 1;
-  function endFlow(snoozeMin = 30) {
-    if (testFlow) { snoozeMin = 0; testFlow = false; } // a test break never silences the extension
+  // There is no quiet period: after any choice the timers start again from zero.
+  // The only time without breaks is the time you chose under "Keep scrolling".
+  function endFlow(keepMin = 0) {
+    testFlow = false;
     clearTimeout(breathTimer);
     inFlow = false;
     activeSecs = 0;
     siteSecs = 0; saveSiteTime(true);
-    snoozeUntil = snoozeMin > 0 ? Date.now() + snoozeMin * 60 * 1000 : 0;
-    if (snoozeMin > 0) store.set({ quietUntil: snoozeUntil }); // shared across tabs and sites
+    keepUntil = keepMin > 0 ? Date.now() + keepMin * 60 * 1000 : 0;
+    checkinAt = keepUntil;
     setGray(0);
     unmount();
   }
@@ -403,22 +390,21 @@
     if (a === 'next') return afterBreak();
     if (a === 'feel') { session.feeling = v; return showMoment(v); }
     if (a === 'choice') return showChoice();
-    if (a === 'back') { session.choice = 'back-to-feed'; logEvent(session); return endFlow(quietMin()); }
+    if (a === 'back') { session.choice = 'back-to-feed'; logEvent(session); return endFlow(); }
     if (a === 'close' || a === 'onething') {
       session.choice = a === 'close' ? 'step-away' : 'one-thing';
       if (a === 'onething') { const i = root.getElementById('one'); session.intent = i ? i.value.slice(0, 120) : ''; }
       logEvent(session);
       store.set({ pendingCheckback: { ts: Date.now(), feeling: session.feeling, choice: session.choice, sessionTs: session.ts } });
-      endFlow(afterBreakMin());
+      endFlow();
       sendMsg({ type: 'closeTab' });
       return;
     }
     if (a === 'keep') {
-      const n = Number(v);
-      session.choice = n ? `keep-${n}` : 'keep-no-checkin';
+      const n = Number(v) || 5;
+      session.choice = `keep-${n}`;
       logEvent(session);
-      endFlow(n || afterBreakMin());
-      if (n) checkinAt = Date.now() + n * 60 * 1000;
+      endFlow(n);
     }
   }
 
@@ -430,7 +416,7 @@
     inFlow = true;
     toast(`<b>You said a few minutes. Still on purpose?</b><div class="row"><button data-a2="wrap">Wrap up</button><button data-a2="more">5 more</button></div>`);
     root.querySelector('[data-a2="wrap"]').addEventListener('click', () => { logEvent({ kind: 'checkin', answer: 'wrap' }); inFlow = false; unmount(); store.set({ pendingCheckback: { ts: Date.now(), choice: 'wrapped-up' } }); sendMsg({ type: 'closeTab' }); });
-    root.querySelector('[data-a2="more"]').addEventListener('click', () => { logEvent({ kind: 'checkin', answer: 'more' }); inFlow = false; unmount(); checkinAt = Date.now() + 5 * 60 * 1000; snoozeUntil = checkinAt; });
+    root.querySelector('[data-a2="more"]').addEventListener('click', () => { logEvent({ kind: 'checkin', answer: 'more' }); inFlow = false; unmount(); keepUntil = checkinAt = Date.now() + 5 * 60 * 1000; });
   }
   function maybeCheckback() {
     store.get(['pendingCheckback'], (r) => {
@@ -466,34 +452,26 @@
     });
   }
 
-  // ---------- gentle sound: a soft chord swell, only if allowed ----------
-  function playSwell() {
+  // ---------- a soft tone with each break ----------
+  // The extension plays it (offscreen), because pages block sound until you
+  // click. If that fails, try in the page.
+  function playTone(kind) {
     if (!settings.sound) return;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      const master = ctx.createGain();
-      master.gain.setValueAtTime(0, ctx.currentTime);
-      master.gain.linearRampToValueAtTime(0.08, ctx.currentTime + 2.5);
-      master.gain.linearRampToValueAtTime(0, ctx.currentTime + 7);
-      master.connect(ctx.destination);
-      [220, 277.18, 329.63, 440].forEach((f) => {
-        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(master);
-        o.start(); o.stop(ctx.currentTime + 7.2);
-      });
-      setTimeout(() => ctx.close().catch(() => {}), 8000);
-    } catch (_) { /* sound is optional */ }
+    guard(() => chrome.runtime.sendMessage({ type: 'tone', kind }, (r) => {
+      const failed = chrome.runtime.lastError || !(r && r.ok);
+      if (failed && self.DOS_TONES) self.DOS_TONES(kind).catch(() => {});
+    }));
   }
 
   // ---------- popup controls ----------
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'triggerNow' && !inFlow) {
-      snoozeUntil = 0; testFlow = true;
+      keepUntil = 0; checkinAt = 0; testFlow = true;
       startFlow(msg.kind, activeSecs >= siteSecs ? 'scroll' : 'time');
       session.test = true;
     }
   });
 
   // Exposed for automated tests only.
-  window.__dosTest = { state: () => ({ activeSecs, frictionFactor, inFlow, snoozeUntil }), start: startFlow };
+  window.__dosTest = { state: () => ({ activeSecs, frictionFactor, inFlow, keepUntil }), start: startFlow };
 })();

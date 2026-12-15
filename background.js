@@ -1,31 +1,32 @@
-// Closes the tab when the user chooses to step away.
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (msg && msg.type === 'closeTab' && sender.tab && sender.tab.id !== undefined) {
+// Closes the tab when the user chooses to step away, and plays break tones.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg) return;
+  if (msg.type === 'closeTab' && sender.tab && sender.tab.id !== undefined) {
     chrome.tabs.remove(sender.tab.id);
+  }
+  if (msg.type === 'tone' && msg.target !== 'offscreen') {
+    playTone(msg.kind).then((ok) => reply({ ok }), () => reply({ ok: false }));
+    return true;
   }
 });
 
-// While the extension is in a quiet period, show "zz" on the toolbar icon so it
-// never looks broken. The badge clears itself when the quiet period ends.
-function updateBadge() {
-  chrome.storage.local.get(['quietUntil'], (r) => {
-    const q = (r && r.quietUntil) || 0;
-    chrome.alarms.clear('quietEnd');
-    if (q > Date.now()) {
-      chrome.action.setBadgeBackgroundColor({ color: '#5B5E68' });
-      chrome.action.setBadgeText({ text: 'zz' });
-      chrome.action.setTitle({ title: 'Doom of Scroll: quiet until ' + new Date(q).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
-      chrome.alarms.create('quietEnd', { when: q + 500 });
-    } else {
-      chrome.action.setBadgeText({ text: '' });
-      chrome.action.setTitle({ title: 'Doom of Scroll' });
-    }
-  });
+let creating = null;
+async function playTone(kind) {
+  if (!chrome.offscreen) return false;
+  const has = chrome.runtime.getContexts ? (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length > 0 : false;
+  if (!has) {
+    creating = creating || chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['AUDIO_PLAYBACK'], justification: 'Soft tone when a break appears' }).catch(() => {});
+    await creating; creating = null;
+  }
+  const r = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'tone', kind }).catch(() => null);
+  return !!(r && r.ok);
 }
-chrome.storage.onChanged.addListener((ch) => { if (ch.quietUntil) updateBadge(); });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'quietEnd') updateBadge(); });
-chrome.runtime.onStartup.addListener(updateBadge);
-chrome.runtime.onInstalled.addListener(updateBadge);
+
+// v0.5 has no quiet periods: clear any left over from older versions.
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove('quietUntil');
+  chrome.action.setBadgeText({ text: '' });
+});
 
 // After an install, update or reload, open feed tabs still run the old,
 // disconnected copy of the content script. Give them a fresh one so breaks,
@@ -34,6 +35,6 @@ const FEEDS = ['https://www.linkedin.com/*', 'https://www.instagram.com/*', 'htt
 chrome.runtime.onInstalled.addListener(async () => {
   const tabs = await chrome.tabs.query({ url: FEEDS });
   for (const t of tabs) {
-    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['tones.js', 'content.js'] }).catch(() => {});
   }
 });
