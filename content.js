@@ -250,7 +250,7 @@
   const minutes = () => Math.max(1, Math.round(activeSecs / 60));
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   function usageLine() {
-    if (flowReason === 'time') return `${plural(Math.max(1, Math.round(siteSecs / 60)), 'minute')} on ${SITE_NAME}`;
+    if (flowReason === 'time') return siteSecs < 90 ? `${plural(siteSecs, 'second')} on ${SITE_NAME}` : `${plural(Math.max(1, Math.round(siteSecs / 60)), 'minute')} on ${SITE_NAME}`;
     return activeSecs < 90 ? `${plural(activeSecs, 'second')} of steady scrolling` : `${plural(minutes(), 'minute')} of steady scrolling`;
   }
 

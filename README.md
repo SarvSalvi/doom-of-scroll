@@ -17,7 +17,7 @@ So the app doesn't shame or block. It notices the autopilot pattern, breaks the 
 
 This repo is the first working prototype. It runs in desktop Chrome on LinkedIn, Instagram and Reddit. Native Android and Mac apps are next, then a lighter iPhone version.
 
-1. **Detects** time on the site (1 to 30 minutes, counted from the moment you switch to the tab) or steady scrolling (30 seconds to 10 minutes), whichever comes first. Either can be turned off. Messaging, settings, posting pages and typing are skipped.
+1. **Detects** time on the site (15 seconds to 30 minutes, counted from the moment you switch to the tab) or steady scrolling (10 seconds to 10 minutes), whichever comes first. Either can be turned off. Messaging, settings, posting pages and typing are skipped.
 2. **Builds friction** from 70% of the limit: the page fades toward gray, each scroll moves less, and a notice offers "Take a break" or "Lift it for 10 min".
 3. **Breaks the trance** with one break picked at random: a calm scene with an optional soft chord, a small instruction, a question, a feeling check, or a joke.
 4. **Matches the moment to how you feel**: breathing if you're restless or anxious, a curious fact if you're bored, humor if you're tired.
