@@ -13,12 +13,12 @@ Doom of Scroll is my attempt to do something about that second 20 minutes.
 
 So the app doesn't shame or block. It notices the autopilot pattern, breaks the trance with something light, and hands the choice back to you.
 
-## What's here today: a Chrome extension (v0.3)
+## What's here today: a Chrome extension (v0.5)
 
 This repo is the first working prototype. It runs in desktop Chrome on LinkedIn, Instagram and Reddit. Native Android and Mac apps are next, then a lighter iPhone version.
 
-1. **Detects** time on the site (counted from the moment you switch to the tab) or steady scrolling, both set as MM:SS from 00:05 up, whichever comes first. Either can be turned off. Messaging, settings, posting pages and typing are skipped.
-2. **Builds friction** from 70% of the limit: the page fades toward gray, each scroll moves less, and a notice offers "Take a break" or "Lift it for 10 min".
+1. **Detects** time on the site (counted from the moment you switch to the tab) or steady scrolling, both set in the popup as MM:SS (00:05 or more), whichever comes first. Either can be turned off. Messaging, settings, posting pages and typing are skipped.
+2. **Builds friction** from 70% of the limit: the page fades toward gray, each scroll moves less, and a notice offers "Take a break" or "Lift it for 10 min" (lifting stops the fade, not the break).
 3. **Breaks the trance** with one break picked at random, each with its own soft tone: a calm scene, a small instruction, a question, a feeling check, or a joke.
 4. **Matches the moment to how you feel**: breathing if you're restless or anxious, a curious fact if you're bored, humor if you're tired.
 5. **Hands you the choice**: step away, do the one thing that matters, or keep scrolling on purpose for 5 or 10 minutes, with a check-in when the time is up. There's no quiet period: after any choice the timers start again, and the only break-free time is the 5 or 10 minutes you chose.
@@ -36,7 +36,9 @@ All data stays in Chrome's local storage on your computer. Nothing is sent anywh
 
 To try it straight away, open LinkedIn, Instagram or Reddit, click the toolbar icon and pick a break under "Try a break now".
 
-To update, replace the files in the same folder, click the reload arrow on the Doom of Scroll card in `chrome://extensions`, and reload any open tabs. Your settings and stats are kept.
+To update, replace the files in the same folder and click the reload arrow on the Doom of Scroll card in `chrome://extensions`. Open feed tabs pick up the new version on their own. Your settings and stats are kept.
+
+If the popup doesn't match this README, Chrome may be loading an older copy from another folder. Click **Details** on the card and check **Source**, or remove the card and load the right folder again (in the folder picker, Cmd+Shift+G lets you paste a path).
 
 ## The interruption, as designed
 
@@ -87,7 +89,15 @@ Scrolling mid-session is one of twelve candidate moments. Different moments will
 - Friction works on mouse and trackpad scrolling. Keyboard scrolling isn't slowed.
 - The check-back appears on your next visit to one of the sites, not as a notification.
 - Jokes and facts are a small starter set.
-- Mostly tested on a simulated feed. The live sites change their page structure, so expect rough edges, and please open an issue if something breaks.
+- Tested end to end on LinkedIn. Instagram and Reddit have had less testing, and the live sites change their page structure, so please open an issue if something breaks.
+- Tones need your computer's sound on. Turn them off in the popup with "A soft tone with each break".
+
+## Changelog
+
+- **v0.5**: No quiet mode. After any choice the timers restart, and the only break-free time is the 5 or 10 minutes you choose (then a check-in). "No check-in" removed. Each break has its own soft tone.
+- **v0.4**: Timers entered as MM:SS. The feed can't get stuck gray without a break. Fixed "Extension context invalidated" errors after reloading the extension.
+- **v0.3**: Time on the site counts from the moment you switch to the tab. Test breaks from the popup work on any open feed tab. Go and Step away close the tab reliably after an extension reload.
+- **v0.2**: Time-on-site trigger, friction and gray fade, rotating breaks, check-backs.
 
 ## Feedback
 
